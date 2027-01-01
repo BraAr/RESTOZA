@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d92332"><link rel="manifest" href="/manifest.webmanifest"><title>RESTOZA | Restaurant Manager</title>
+<style>
+:root{--red:#d92332;--dark:#20232a;--bg:#f5f6f8}*{box-sizing:border-box}body{margin:0;font:15px Arial,sans-serif;background:var(--bg);color:var(--dark)}
+header{background:var(--red);color:white;padding:17px 5%;display:flex;justify-content:space-between;align-items:center}header strong{font-size:25px;letter-spacing:1px}
+main{max-width:1100px;margin:25px auto;padding:0 16px}.panel{background:white;padding:20px;border-radius:14px;box-shadow:0 3px 16px #0000000c;margin-bottom:18px}
+h2{margin-top:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+input,select,button{font:inherit;padding:12px;border:1px solid #ddd;border-radius:8px;width:100%;margin:5px 0}
+button{background:var(--red);color:white;border:0;font-weight:bold;cursor:pointer}button.secondary{background:#343a40}button.small{width:auto;padding:7px 10px;margin:2px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button{width:auto;padding:10px 16px}.muted{color:#777}.hidden{display:none}.stat{font-size:26px;font-weight:bold}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:10px;border-bottom:1px solid #eee;vertical-align:top}.scroll{overflow:auto}
+.notice{padding:10px;border-radius:8px;background:#fff2d8;color:#704d00;margin:10px 0}
+@media(max-width:600px){header{padding:14px}header strong{font-size:21px}.panel{padding:15px}}
+</style></head><body>
+<header><strong>RESTOZA</strong><span id="brand">Restaurant Management</span></header>
+<main>
+<section id="auth" class="panel">
+<h2>Welcome to RESTOZA</h2><p class="muted">Create a separate secure workspace for your restaurant, or sign in.</p>
+<div class="grid">
+<form id="login"><h3>Login</h3><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Login</button></form>
+<form id="register"><h3>Create restaurant account</h3><input name="restaurantName" placeholder="Restaurant name" required><input name="ownerName" placeholder="Owner name" required><input name="email" type="email" placeholder="Email" required><input name="password" type="password" minlength="10" placeholder="Password (10+ characters)" required><button>Create account</button></form>
+</div><p id="authMsg" class="muted"></p>
+</section>
+<section id="app" class="hidden">
+<div class="panel"><div class="grid"><div><h2 id="restaurantTitle">Dashboard</h2><span class="muted">Your private restaurant workspace</span></div><div><button class="secondary" id="logout">Log out</button></div></div></div>
+<div class="tabs panel"><button data-tab="dashboard">Dashboard</button><button data-tab="menu">Menu</button><button data-tab="pos">POS / New Order</button><button data-tab="orders">Orders</button></div>
+<section id="dashboard" class="tab panel"><h2>Today</h2><div class="grid"><div><div class="muted">Sales</div><div class="stat" id="sales">PKR 0</div></div><div><div class="muted">Orders in progress</div><div class="stat" id="pending">0</div></div></div></section>
+<section id="menu" class="tab panel hidden"><h2>Menu management</h2><form id="addItem" class="grid"><input name="name" placeholder="Item name" required><input name="category" placeholder="Category (Pizza, Burger...)"><input name="price" type="number" min="0" step="1" placeholder="Price PKR" required><button>Add menu item</button></form><div id="menuList" class="scroll"></div></section>
+<section id="pos" class="tab panel hidden"><h2>Point of Sale</h2><div class="grid"><input id="cust" placeholder="Customer name (optional)"><input id="phone" placeholder="Phone (optional)"><select id="orderType"><option value="takeaway">Takeaway</option><option value="dine-in">Dine-in</option><option value="delivery">Delivery</option></select></div><div id="posMenu"></div><h3 id="cartTotal">Total: PKR 0</h3><button id="placeOrder">Place order</button><p id="posMsg" class="muted"></p></section>
+<section id="orders" class="tab panel hidden"><h2>Recent orders</h2><div id="orderList" class="scroll"></div></section>
+</section>
+<div class="notice">MVP note: This is a starter system. Configure secure hosting, backups, HTTPS and a persistent disk before using it for live customer data. Online payments and customer-facing ordering are not connected yet.</div>
+</main>
+<script>
+const $=s=>document.querySelector(s); let menu=[],cart={};
+async function api(url,opts={}){const r=await fetch('/api'+url,{headers:{'Content-Type':'application/json'},...opts});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||'Request failed');return d}
+function msg(id,t){$(id).textContent=t}
+async function start(){try{let d=await api('/me');$('#auth').classList.add('hidden');$('#app').classList.remove('hidden');$('#restaurantTitle').textContent=d.restaurant.name;$('#brand').textContent=d.restaurant.name;await refresh()}catch{}}
+$('#login').onsubmit=async e=>{e.preventDefault();try{await api('/login',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});start()}catch(x){msg('#authMsg',x.message)}};
+$('#register').onsubmit=async e=>{e.preventDefault();try{await api('/register',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});start()}catch(x){msg('#authMsg',x.message)}};
+$('#logout').onclick=async()=>{await api('/logout',{method:'POST'});location.reload()};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.add('hidden'));$('#'+b.dataset.tab).classList.remove('hidden');if(b.dataset.tab==='orders')loadOrders()});
+async function refresh(){await loadMenu();let s=await api('/summary');$('#sales').textContent='PKR '+Math.round(s.today.sales);$('#pending').textContent=s.pending.count}
+$('#addItem').onsubmit=async e=>{e.preventDefault();try{await api('/menu',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});e.target.reset();loadMenu()}catch(x){alert(x.message)}};
+async function loadMenu(){menu=await api('/menu');$('#menuList').innerHTML='<table><tr><th>Item</th><th>Category</th><th>Price</th><th>Availability</th><th></th></tr>'+menu.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.category)}</td><td>PKR ${m.price}</td><td>${m.available?'Available':'Hidden'}</td><td><button class="small secondary" onclick="toggleItem(${m.id},${!m.available})">${m.available?'Hide':'Show'}</button><button class="small" onclick="deleteItem(${m.id})">Delete</button></td></tr>`).join('')+'</table>';$('#posMenu').innerHTML=menu.filter(m=>m.available).map(m=>`<div class="grid"><div>${esc(m.name)} — PKR ${m.price}</div><input aria-label="quantity" type="number" min="0" max="99" value="${cart[m.id]||0}" onchange="setQty(${m.id},this.value)"></div>`).join('')||'<p>Add menu items first.</p>';calc()};
+window.toggleItem=async(id,v)=>{await api('/menu/'+id,{method:'PATCH',body:JSON.stringify({available:v})});loadMenu()};
+window.deleteItem=async id=>{if(confirm('Delete this item?')){await api('/menu/'+id,{method:'DELETE'});loadMenu()}};
+window.setQty=(id,v)=>{cart[id]=Math.max(0,Math.min(99,Number(v)||0));calc()};
+function calc(){let t=menu.reduce((s,m)=>s+(m.available?m.price*(cart[m.id]||0):0),0);$('#cartTotal').textContent='Total: PKR '+t}
+$('#placeOrder').onclick=async()=>{try{let items=menu.filter(m=>m.available&&(cart[m.id]||0)>0).map(m=>({id:m.id,qty:cart[m.id]}));let d=await api('/orders',{method:'POST',body:JSON.stringify({customerName:$('#cust').value,phone:$('#phone').value,orderType:$('#orderType').value,items})});msg('#posMsg','Order #'+d.orderId+' saved. Total PKR '+d.total);cart={};loadMenu();refresh()}catch(x){msg('#posMsg',x.message)}};
+async function loadOrders(){let os=await api('/orders');$('#orderList').innerHTML='<table><tr><th>Order</th><th>Items</th><th>Total</th><th>Status</th><th>Update</th></tr>'+os.map(o=>`<tr><td>#${o.id}<br>${esc(o.created_at)}</td><td>${o.items.map(i=>esc(i.name)+' × '+i.qty).join('<br>')}</td><td>PKR ${o.total}</td><td>${esc(o.status)}</td><td><select onchange="setStatus(${o.id},this.value)">${['New','Preparing','Ready','Completed','Cancelled'].map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></td></tr>`).join('')+'</table>'}
+window.setStatus=async(id,status)=>{await api('/orders/'+id,{method:'PATCH',body:JSON.stringify({status})});loadOrders();refresh()};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+start();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script></body></html>
